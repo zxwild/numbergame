@@ -1,0 +1,26 @@
+[package]
+name = "number-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Real-time procedural polyphonic synthesizer, calm scene music, and SFX without external audio files"
+
+[dependencies]
+bevy.workspace = true
+crossbeam-channel.workspace = true
+number-core.workspace = true
+number-engine.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "Window",
+    "Document",
+    "MessageEvent",
+    "MessagePort",
+] }

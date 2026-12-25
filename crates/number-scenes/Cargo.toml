@@ -1,0 +1,15 @@
+[package]
+name = "number-scenes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Themed 2D/2.5D procedural scenes with WGSL shaders (starting with Kitchen Table)"
+
+[dependencies]
+bevy.workspace = true
+number-core.workspace = true
+number-engine.workspace = true
+
+[dev-dependencies]
+naga = { version = "30", features = ["wgsl-in"] }

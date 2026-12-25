@@ -1,0 +1,19 @@
+[package]
+name = "number-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Sidebar-free floating HUD, 3D cylindrical number roller, equation banner, and profile/settings modals"
+
+[dependencies]
+bevy.workspace = true
+number-core.workspace = true
+number-engine.workspace = true
+uuid.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = ["system_font_discovery"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["Window", "Document", "Element"] }

@@ -1,0 +1,4 @@
+/target
+/web/dist
+*.log
+.DS_Store

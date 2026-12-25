@@ -1,0 +1,29 @@
+[package]
+name = "number-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure rendering-agnostic arithmetic logic, adaptive difficulty, profiles, storage, and localization"
+
+[dependencies]
+chrono.workspace = true
+fluent-bundle.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+unic-langid.workspace = true
+uuid.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+directories.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+uuid = { workspace = true, features = ["v4", "serde", "js"] }
+web-sys = { workspace = true, features = ["Window", "Storage"] }
+
+[dev-dependencies]
+tempfile.workspace = true

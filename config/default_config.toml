@@ -1,0 +1,77 @@
+default_language = "en"
+
+[layout]
+min_window_width = 800.0
+min_window_height = 600.0
+optimal_aspect_ratio = 1.7777778
+min_aspect_ratio = 1.3333334
+
+[game_loop]
+curtain_close_secs = 0.55
+curtain_hold_secs = 0.16
+curtain_open_secs = 0.65
+auto_transfer_stagger_secs = 0.10
+auto_transfer_flight_secs = 0.42
+celebration_secs = 1.75
+wrong_feedback_secs = 0.85
+
+[audio]
+master_volume = 0.85
+music_volume = 0.42
+sfx_volume = 0.88
+muted = false
+
+[adaptive.thresholds]
+promote_streak = 3
+demote_streak = 2
+window_size = 6
+promote_accuracy = 0.80
+demote_accuracy = 0.40
+
+[[adaptive.stages]]
+id = "add_to_3"
+mode = "addition"
+min_sum = 2
+max_sum = 3
+allow_zero = false
+allow_both_zero = false
+
+[[adaptive.stages]]
+id = "add_to_5"
+mode = "addition"
+min_sum = 2
+max_sum = 5
+allow_zero = false
+allow_both_zero = false
+
+[[adaptive.stages]]
+id = "add_to_7"
+mode = "addition"
+min_sum = 2
+max_sum = 7
+allow_zero = false
+allow_both_zero = false
+
+[[adaptive.stages]]
+id = "add_to_10"
+mode = "addition"
+min_sum = 2
+max_sum = 10
+allow_zero = false
+allow_both_zero = false
+
+[[adaptive.stages]]
+id = "add_with_zero"
+mode = "addition"
+min_sum = 1
+max_sum = 10
+allow_zero = true
+allow_both_zero = false
+
+[[adaptive.stages]]
+id = "add_full_0_to_10"
+mode = "addition"
+min_sum = 0
+max_sum = 10
+allow_zero = true
+allow_both_zero = true

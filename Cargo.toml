@@ -1,0 +1,85 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/number-core",
+    "crates/number-engine",
+    "crates/number-ui",
+    "crates/number-audio",
+    "crates/number-scenes",
+    "crates/number-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/zxwild/numbergame"
+authors = ["NumberGame Contributors"]
+
+[workspace.dependencies]
+number-core = { path = "crates/number-core" }
+number-engine = { path = "crates/number-engine" }
+number-ui = { path = "crates/number-ui" }
+number-audio = { path = "crates/number-audio" }
+number-scenes = { path = "crates/number-scenes" }
+bevy = { version = "0.20", default-features = false, features = [
+    "std",
+    "async_executor",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_winit",
+    "reflect_auto_register",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_camera",
+    "bevy_color",
+    "bevy_image",
+    "bevy_mesh",
+    "bevy_shader",
+    "bevy_material",
+    "bevy_sprite",
+    "bevy_sprite_render",
+    "bevy_anti_alias",
+    "bevy_text",
+    "bevy_window",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_picking",
+    "ui_picking",
+] }
+chrono = { version = "0.4", features = ["serde"] }
+console_error_panic_hook = "0.1"
+cpal = "0.17"
+crossbeam-channel = "0.5"
+directories = "6.0"
+fluent-bundle = "0.16"
+getrandom = "0.4"
+js-sys = "0.3"
+rand = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.27"
+thiserror = "2.0"
+toml = "1.2"
+unic-langid = "0.9"
+uuid = { version = "1.29", features = ["v4", "serde"] }
+wasm-bindgen = "0.2"
+web-sys = "0.3"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+[profile.wasm-dev]
+inherits = "dev"
+debug = false
+opt-level = 1
+strip = "debuginfo"
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

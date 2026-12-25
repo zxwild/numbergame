@@ -1,0 +1,31 @@
+[package]
+name = "number-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Executable entry point for NumberGame (desktop native and WebAssembly/WebGPU)"
+
+[dependencies]
+bevy.workspace = true
+number-audio.workspace = true
+number-core.workspace = true
+number-engine.workspace = true
+number-scenes.workspace = true
+number-ui.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = [
+    "multi_threaded",
+    "x11",
+    "wayland",
+    "system_font_discovery",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["webgpu"] }
+console_error_panic_hook.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document"] }
