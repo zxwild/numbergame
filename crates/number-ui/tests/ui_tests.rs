@@ -1,3 +1,8 @@
+use number_ui::hud::DesktopFullscreenState;
+use number_ui::icons::{
+    build_avatar_icon, build_fullscreen_enter_icon, build_fullscreen_exit_icon, build_gear_icon,
+    build_sound_icon,
+};
 use number_ui::roller_model::AnswerRoller;
 
 #[test]
@@ -39,4 +44,48 @@ fn roller_drag_coasts_and_snaps_cleanly() {
     let slots = roller.project_visible_slots(64.0);
     assert_eq!(slots.len(), 5);
     assert!(slots[2].is_selected);
+}
+
+#[test]
+fn procedural_ui_icons_render_non_empty_rgba_pixels() {
+    for img in [
+        build_sound_icon(64, false),
+        build_sound_icon(64, true),
+        build_gear_icon(64),
+        build_fullscreen_enter_icon(64),
+        build_fullscreen_exit_icon(64),
+        build_avatar_icon("fox", 64),
+        build_avatar_icon("panda", 64),
+    ] {
+        let bytes = img.data.as_ref().expect("icon image must contain bytes");
+        assert_eq!(bytes.len(), 64 * 64 * 4);
+        assert!(
+            bytes.as_chunks::<4>().0.iter().any(|px| px[3] > 200),
+            "icon must draw visible opaque pixels"
+        );
+    }
+}
+
+#[test]
+fn desktop_fullscreen_restores_maximized_state_on_macos_and_desktop() {
+    // 1. macOS async Spaces flow: window starts maximized -> enters fullscreen -> exits fullscreen.
+    let mut mac = DesktopFullscreenState::default();
+    assert!(!mac.step(false, true, true, true, 0.016));
+    mac.note_enter_requested(true);
+    // While in fullscreen, macOS primes set_maximized(true) once.
+    assert!(mac.step(true, false, false, true, 0.016));
+    assert!(!mac.step(true, false, false, true, 0.016));
+    // Exit fullscreen: immediately triggers restore and keeps watching until OS settles maximized.
+    assert!(mac.step(false, false, true, true, 0.016));
+    assert!(!mac.step(false, false, true, true, 0.05));
+    assert!(mac.step(false, false, true, true, 0.10));
+    // Once OS confirms maximized after restore, watch stops.
+    assert!(!mac.step(false, true, true, true, 0.016));
+
+    // 2. Non-maximized window stays un-maximized after fullscreen exit.
+    let mut normal = DesktopFullscreenState::default();
+    assert!(!normal.step(false, false, true, true, 0.016));
+    normal.note_enter_requested(false);
+    assert!(!normal.step(true, false, false, true, 0.016));
+    assert!(!normal.step(false, false, true, true, 0.016));
 }

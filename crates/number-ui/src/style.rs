@@ -8,6 +8,7 @@ pub fn ui_font(size: f32) -> TextFont {
     TextFont {
         font: FontSource::families(UI_FONT_FAMILIES),
         font_size: FontSize::Px(size),
+        weight: FontWeight::SEMIBOLD,
         ..default()
     }
 }

@@ -77,8 +77,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Cozy woven linen table runner down the middle beneath the plates.
     let dx_center = abs(uv.x - 0.5);
-    let runner_half_w = 0.285;
-    let runner_mask = 1.0 - smoothstep(runner_half_w - 0.008, runner_half_w + 0.004, dx_center);
+    let runner_half_w = 0.148;
+    let runner_mask = 1.0 - smoothstep(runner_half_w - 0.006, runner_half_w + 0.003, dx_center);
     if runner_mask > 0.001 {
         let weave_x = sin(uv.x * 420.0) * 0.5 + 0.5;
         let weave_y = sin(uv.y * 280.0) * 0.5 + 0.5;

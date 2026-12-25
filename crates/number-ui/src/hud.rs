@@ -9,17 +9,15 @@ use number_engine::resources::{
     GameConfigResource, LocalizationResource, ProfileManagerResource,
 };
 
+use crate::icons::UiIcons;
 use crate::modals::{ModalTab, SettingsModalState};
-use crate::style::{avatar_badge_style, palette, ui_font, ui_font_bold};
+use crate::style::{palette, ui_font_bold};
 
 #[derive(Component)]
 pub struct HudProfileButton;
 
 #[derive(Component)]
-pub(crate) struct HudAvatarCircle;
-
-#[derive(Component)]
-pub(crate) struct HudAvatarLetter;
+pub(crate) struct HudProfileAvatar;
 
 #[derive(Component)]
 pub(crate) struct HudProfileNameText;
@@ -43,7 +41,7 @@ pub(crate) struct FeedbackToastText;
 pub struct HudMuteButton;
 
 #[derive(Component)]
-pub(crate) struct HudMuteLabel;
+pub(crate) struct HudMuteIcon;
 
 #[derive(Component)]
 pub struct HudSettingsButton;
@@ -51,7 +49,127 @@ pub struct HudSettingsButton;
 #[derive(Component)]
 pub struct HudFullscreenButton;
 
-pub fn spawn_floating_hud(mut commands: Commands) {
+#[derive(Component)]
+pub(crate) struct HudFullscreenIcon;
+
+/// Tracks desktop window maximized state across fullscreen transitions so exiting fullscreen
+/// restores maximization when the window was maximized beforehand (including async OS transitions
+/// such as macOS native fullscreen Spaces).
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Resource, Debug, Default)]
+pub struct DesktopFullscreenState {
+    last_windowed_maximized: bool,
+    restore_maximized_on_exit: bool,
+    enter_requested: bool,
+    was_fullscreen: bool,
+    primed_in_fullscreen: bool,
+    restore_watch_secs: f32,
+    restore_retry_cooldown_secs: f32,
+    restore_issued_after_exit: bool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl DesktopFullscreenState {
+    /// Covers async fullscreen exit animations (e.g. macOS Spaces where winit clears
+    /// `fullscreen()` immediately on `set_fullscreen(None)` and only finishes restoring
+    /// `windowDidExitFullScreen:` ~0.7–1.0s later).
+    const POST_EXIT_WATCH_SECS: f32 = 1.5;
+    const RESTORE_RETRY_INTERVAL_SECS: f32 = 0.12;
+
+    pub fn note_enter_requested(&mut self, live_maximized: bool) {
+        self.restore_maximized_on_exit = live_maximized || self.last_windowed_maximized;
+        self.enter_requested = true;
+        self.primed_in_fullscreen = false;
+        self.restore_watch_secs = 0.0;
+        self.restore_retry_cooldown_secs = 0.0;
+        self.restore_issued_after_exit = false;
+    }
+
+    pub fn note_exit_requested(&mut self) {
+        if self.enter_requested && !self.was_fullscreen {
+            self.enter_requested = false;
+            self.primed_in_fullscreen = false;
+            if self.restore_maximized_on_exit {
+                self.restore_maximized_on_exit = false;
+                self.restore_watch_secs = Self::POST_EXIT_WATCH_SECS;
+                self.restore_retry_cooldown_secs = 0.0;
+                self.restore_issued_after_exit = false;
+            }
+        }
+    }
+
+    /// Advances the state machine for one frame. Returns `true` when the caller should issue
+    /// `window.set_maximized(true)` to prime or restore the pre-fullscreen maximized state.
+    pub fn step(
+        &mut self,
+        live_fullscreen: bool,
+        live_maximized: bool,
+        window_mode_is_windowed: bool,
+        prime_in_fullscreen: bool,
+        dt: f32,
+    ) -> bool {
+        if live_fullscreen {
+            if !self.was_fullscreen && !self.enter_requested {
+                // Fullscreen entered via OS shortcut / traffic-light button.
+                self.restore_maximized_on_exit = self.last_windowed_maximized;
+                self.primed_in_fullscreen = false;
+            }
+            self.enter_requested = false;
+            self.was_fullscreen = true;
+            self.restore_watch_secs = 0.0;
+            self.restore_retry_cooldown_secs = 0.0;
+            self.restore_issued_after_exit = false;
+            if prime_in_fullscreen
+                && self.restore_maximized_on_exit
+                && !self.primed_in_fullscreen
+                && !live_maximized
+            {
+                self.primed_in_fullscreen = true;
+                return true;
+            }
+            return false;
+        }
+
+        if self.was_fullscreen {
+            self.was_fullscreen = false;
+            self.primed_in_fullscreen = false;
+            if self.restore_maximized_on_exit {
+                self.restore_maximized_on_exit = false;
+                self.restore_watch_secs = Self::POST_EXIT_WATCH_SECS;
+                self.restore_retry_cooldown_secs = 0.0;
+                self.restore_issued_after_exit = false;
+            }
+        }
+
+        if self.restore_watch_secs > 0.0 {
+            let dt = dt.max(0.0);
+            self.restore_watch_secs = (self.restore_watch_secs - dt).max(0.0);
+            if live_maximized {
+                self.last_windowed_maximized = true;
+                if self.restore_issued_after_exit || !prime_in_fullscreen {
+                    self.restore_watch_secs = 0.0;
+                    self.restore_retry_cooldown_secs = 0.0;
+                }
+                return false;
+            }
+            self.restore_retry_cooldown_secs = (self.restore_retry_cooldown_secs - dt).max(0.0);
+            if self.restore_retry_cooldown_secs <= 0.0 {
+                self.restore_retry_cooldown_secs = Self::RESTORE_RETRY_INTERVAL_SECS;
+                self.restore_issued_after_exit = true;
+                return true;
+            }
+            return false;
+        }
+
+        if window_mode_is_windowed && !self.enter_requested {
+            self.last_windowed_maximized = live_maximized;
+        }
+
+        false
+    }
+}
+
+pub fn spawn_floating_hud(mut commands: Commands, icons: Res<UiIcons>) {
     commands
         .spawn((
             Name::new("FloatingHudTopBar"),
@@ -69,7 +187,7 @@ pub fn spawn_floating_hud(mut commands: Commands) {
             GlobalZIndex(30),
         ))
         .with_children(|bar| {
-            // 1. Top-left: Compact profile pill (avatar + name + level badge).
+            // 1. Top-left: Compact profile pill (procedural animal avatar + name + level badge).
             bar.spawn((
                 Name::new("HudProfilePill"),
                 HudProfileButton,
@@ -96,27 +214,16 @@ pub fn spawn_floating_hud(mut commands: Commands) {
             .observe(on_click_profile_pill)
             .with_children(|pill| {
                 pill.spawn((
-                    HudAvatarCircle,
+                    HudProfileAvatar,
+                    ImageNode::new(icons.avatar("fox")),
                     Node {
                         width: Val::Px(34.0),
                         height: Val::Px(34.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        border_radius: BorderRadius::all(Val::Px(17.0)),
+                        flex_shrink: 0.0,
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.90, 0.45, 0.18)),
                     Pickable::IGNORE,
-                ))
-                .with_children(|av| {
-                    av.spawn((
-                        HudAvatarLetter,
-                        Text::new("F"),
-                        ui_font_bold(18.0),
-                        TextColor(Color::WHITE),
-                        Pickable::IGNORE,
-                    ));
-                });
+                ));
 
                 pill.spawn((
                     HudProfileNameText,
@@ -148,7 +255,7 @@ pub fn spawn_floating_hud(mut commands: Commands) {
                 });
             });
 
-            // 2. Top-center: Live equation banner ("3 + 2 = ?") + subtle feedback toast below.
+            // 2. Top-center: Live equation banner ("3 + 2 = ?") + contextual feedback toast below.
             bar.spawn((
                 Name::new("EquationCenterColumn"),
                 Node {
@@ -217,7 +324,7 @@ pub fn spawn_floating_hud(mut commands: Commands) {
                 });
             });
 
-            // 3. Top-right: Compact controls (Sound mute, Settings, Fullscreen).
+            // 3. Top-right: Crisp procedural icon controls (Sound mute, Settings, Fullscreen).
             bar.spawn((
                 Name::new("HudRightControls"),
                 Node {
@@ -249,10 +356,13 @@ pub fn spawn_floating_hud(mut commands: Commands) {
                     .observe(on_click_mute)
                     .with_children(|b| {
                         b.spawn((
-                            HudMuteLabel,
-                            Text::new("♪"),
-                            ui_font_bold(22.0),
-                            TextColor(palette::INK_DARK),
+                            HudMuteIcon,
+                            ImageNode::new(icons.sound_on.clone()),
+                            Node {
+                                width: Val::Px(26.0),
+                                height: Val::Px(26.0),
+                                ..default()
+                            },
                             Pickable::IGNORE,
                         ));
                     });
@@ -277,9 +387,12 @@ pub fn spawn_floating_hud(mut commands: Commands) {
                     .observe(on_click_settings)
                     .with_children(|b| {
                         b.spawn((
-                            Text::new("⚙"),
-                            ui_font(22.0),
-                            TextColor(palette::INK_DARK),
+                            ImageNode::new(icons.gear.clone()),
+                            Node {
+                                width: Val::Px(26.0),
+                                height: Val::Px(26.0),
+                                ..default()
+                            },
                             Pickable::IGNORE,
                         ));
                     });
@@ -304,9 +417,13 @@ pub fn spawn_floating_hud(mut commands: Commands) {
                     .observe(on_click_fullscreen)
                     .with_children(|b| {
                         b.spawn((
-                            Text::new("⛶"),
-                            ui_font(20.0),
-                            TextColor(palette::INK_DARK),
+                            HudFullscreenIcon,
+                            ImageNode::new(icons.fullscreen_enter.clone()),
+                            Node {
+                                width: Val::Px(24.0),
+                                height: Val::Px(24.0),
+                                ..default()
+                            },
                             Pickable::IGNORE,
                         ));
                     });
@@ -349,21 +466,119 @@ fn on_click_mute(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn query_winit_fullscreen_and_maximized(entity: Entity) -> Option<(bool, bool)> {
+    bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
+        windows
+            .get_window(entity)
+            .map(|w| (w.fullscreen().is_some(), w.is_maximized()))
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn on_click_fullscreen(
     _trigger: On<PointerClick>,
-    #[cfg(not(target_arch = "wasm32"))] mut window_q: Query<&mut Window, With<PrimaryWindow>>,
+    mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
+    mut fs_state: ResMut<DesktopFullscreenState>,
     mut audio_writer: MessageWriter<AudioCueMessage>,
 ) {
     audio_writer.write(AudioCueMessage(AudioCue::ButtonClick));
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(mut win) = window_q.single_mut() {
-        win.mode = match win.mode {
-            WindowMode::Windowed => WindowMode::BorderlessFullscreen(MonitorSelection::Current),
-            _ => WindowMode::Windowed,
-        };
+    let Ok((entity, mut window)) = windows.single_mut() else {
+        return;
+    };
+
+    let (live_fullscreen, live_maximized) = query_winit_fullscreen_and_maximized(entity)
+        .unwrap_or((!matches!(window.mode, WindowMode::Windowed), false));
+    let currently_fullscreen = live_fullscreen || !matches!(window.mode, WindowMode::Windowed);
+
+    if currently_fullscreen {
+        fs_state.note_exit_requested();
+        if matches!(window.mode, WindowMode::Windowed) && live_fullscreen {
+            bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+                if let Some(w) = ww.get_window(entity) {
+                    w.set_fullscreen(None);
+                }
+            });
+        } else {
+            window.mode = WindowMode::Windowed;
+        }
+    } else {
+        fs_state.note_enter_requested(live_maximized);
+        window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
     }
-    #[cfg(target_arch = "wasm32")]
+}
+
+#[cfg(target_arch = "wasm32")]
+fn on_click_fullscreen(
+    _trigger: On<PointerClick>,
+    mut audio_writer: MessageWriter<AudioCueMessage>,
+) {
+    audio_writer.write(AudioCueMessage(AudioCue::ButtonClick));
     toggle_web_fullscreen();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sync_fullscreen_hud(
+    time: Res<Time>,
+    icons: Res<UiIcons>,
+    mut fs_state: ResMut<DesktopFullscreenState>,
+    mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
+    mut icon_q: Query<&mut ImageNode, With<HudFullscreenIcon>>,
+) {
+    let Ok((entity, mut window)) = windows.single_mut() else {
+        return;
+    };
+
+    let mode_is_windowed = matches!(window.mode, WindowMode::Windowed);
+    let (live_fullscreen, live_maximized) =
+        query_winit_fullscreen_and_maximized(entity).unwrap_or((!mode_is_windowed, false));
+
+    if fs_state.was_fullscreen && !live_fullscreen && !mode_is_windowed {
+        window.mode = WindowMode::Windowed;
+    }
+
+    let should_maximize = fs_state.step(
+        live_fullscreen,
+        live_maximized,
+        matches!(window.mode, WindowMode::Windowed),
+        cfg!(target_os = "macos"),
+        time.delta_secs(),
+    );
+    if should_maximize {
+        window.set_maximized(true);
+    }
+
+    if let Ok(mut img) = icon_q.single_mut() {
+        let is_fullscreen = live_fullscreen || !matches!(window.mode, WindowMode::Windowed);
+        let target = if is_fullscreen {
+            &icons.fullscreen_exit
+        } else {
+            &icons.fullscreen_enter
+        };
+        if img.image != *target {
+            img.image = target.clone();
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn sync_fullscreen_hud(
+    icons: Res<UiIcons>,
+    mut icon_q: Query<&mut ImageNode, With<HudFullscreenIcon>>,
+) {
+    if let Ok(mut img) = icon_q.single_mut() {
+        let is_fs = web_sys::window()
+            .and_then(|w| w.document())
+            .is_some_and(|d| d.fullscreen_element().is_some());
+        let target = if is_fs {
+            &icons.fullscreen_exit
+        } else {
+            &icons.fullscreen_enter
+        };
+        if img.image != *target {
+            img.image = target.clone();
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -371,56 +586,21 @@ pub(crate) fn sync_hud_hover_and_profile(
     config: Res<GameConfigResource>,
     difficulty: Res<ActiveDifficulty>,
     i18n: Res<LocalizationResource>,
+    icons: Res<UiIcons>,
     profiles: Option<Res<ProfileManagerResource>>,
     mut hud_btns_q: Query<
         (&Hovered, &mut BackgroundColor),
-        (
-            Or<(
-                With<HudProfileButton>,
-                With<HudMuteButton>,
-                With<HudSettingsButton>,
-                With<HudFullscreenButton>,
-            )>,
-            Without<HudAvatarCircle>,
-        ),
+        Or<(
+            With<HudProfileButton>,
+            With<HudMuteButton>,
+            With<HudSettingsButton>,
+            With<HudFullscreenButton>,
+        )>,
     >,
-    mut avatar_bg_q: Query<&mut BackgroundColor, With<HudAvatarCircle>>,
-    mut avatar_letter_q: Query<
-        &mut Text,
-        (
-            With<HudAvatarLetter>,
-            Without<HudProfileNameText>,
-            Without<HudLevelBadgeText>,
-            Without<HudMuteLabel>,
-        ),
-    >,
-    mut name_q: Query<
-        &mut Text,
-        (
-            With<HudProfileNameText>,
-            Without<HudAvatarLetter>,
-            Without<HudLevelBadgeText>,
-            Without<HudMuteLabel>,
-        ),
-    >,
-    mut level_q: Query<
-        &mut Text,
-        (
-            With<HudLevelBadgeText>,
-            Without<HudAvatarLetter>,
-            Without<HudProfileNameText>,
-            Without<HudMuteLabel>,
-        ),
-    >,
-    mut mute_label_q: Query<
-        (&mut Text, &mut TextColor),
-        (
-            With<HudMuteLabel>,
-            Without<HudAvatarLetter>,
-            Without<HudProfileNameText>,
-            Without<HudLevelBadgeText>,
-        ),
-    >,
+    mut avatar_img_q: Query<&mut ImageNode, (With<HudProfileAvatar>, Without<HudMuteIcon>)>,
+    mut mute_img_q: Query<&mut ImageNode, (With<HudMuteIcon>, Without<HudProfileAvatar>)>,
+    mut name_q: Query<&mut Text, (With<HudProfileNameText>, Without<HudLevelBadgeText>)>,
+    mut level_q: Query<&mut Text, (With<HudLevelBadgeText>, Without<HudProfileNameText>)>,
 ) {
     for (hovered, mut bg) in hud_btns_q.iter_mut() {
         *bg = BackgroundColor(if hovered.get() {
@@ -430,29 +610,25 @@ pub(crate) fn sync_hud_hover_and_profile(
         });
     }
 
-    if let Ok((mut text, mut color)) = mute_label_q.single_mut() {
-        let icon = if config.0.audio.muted { "×" } else { "♪" };
-        if text.0 != icon {
-            text.0 = icon.to_string();
-        }
-        color.0 = if config.0.audio.muted {
-            palette::DANGER_BTN
+    if let Ok(mut mute_img) = mute_img_q.single_mut() {
+        let target = if config.0.audio.muted {
+            &icons.sound_off
         } else {
-            palette::INK_DARK
+            &icons.sound_on
         };
+        if mute_img.image != *target {
+            mute_img.image = target.clone();
+        }
     }
 
     if let Some(ref mgr) = profiles
         && let Some(active) = mgr.0.active_profile()
     {
-        let (av_col, av_letter) = avatar_badge_style(&active.avatar_id);
-        if let Ok(mut bg) = avatar_bg_q.single_mut() {
-            bg.0 = av_col;
-        }
-        if let Ok(mut letter) = avatar_letter_q.single_mut()
-            && letter.0 != av_letter
-        {
-            letter.0 = av_letter.to_string();
+        if let Ok(mut av_img) = avatar_img_q.single_mut() {
+            let target = icons.avatar(&active.avatar_id);
+            if av_img.image != target {
+                av_img.image = target;
+            }
         }
         if let Ok(mut name) = name_q.single_mut()
             && name.0 != active.name

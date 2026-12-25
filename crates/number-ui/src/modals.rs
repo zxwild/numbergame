@@ -9,6 +9,7 @@ use number_engine::resources::{
 use number_engine::scene_plugin::{ActiveScene, SceneRegistryResource};
 use uuid::Uuid;
 
+use crate::icons::UiIcons;
 use crate::style::{avatar_badge_style, palette, ui_font, ui_font_bold};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -244,6 +245,7 @@ pub(crate) fn rebuild_settings_modal(
     mut modal: ResMut<SettingsModalState>,
     config: Res<GameConfigResource>,
     i18n: Res<LocalizationResource>,
+    icons: Res<UiIcons>,
     difficulty: Res<ActiveDifficulty>,
     scenes: Res<SceneRegistryResource>,
     active_scene: Res<ActiveScene>,
@@ -367,7 +369,7 @@ pub(crate) fn rebuild_settings_modal(
                             build_general_tab(body, &config.0, &i18n.0, &difficulty, &scenes, &active_scene);
                         }
                         ModalTab::Profiles => {
-                            build_profiles_tab(body, &i18n.0, profiles.as_deref(), &modal);
+                            build_profiles_tab(body, &i18n.0, &icons, profiles.as_deref(), &modal);
                         }
                         ModalTab::Progress => {
                             build_progress_tab(body, &config.0, &i18n.0, profiles.as_deref());
@@ -464,81 +466,146 @@ fn build_general_tab(
         }
     });
 
-    // 4. Sound & Music volume controls
+    // 4. Sound & Music volume controls — neatly separated onto dedicated rows.
     spawn_section_label(body, i18n.t("settings-sound"));
-    body.spawn(Node {
-        flex_direction: FlexDirection::Row,
-        flex_wrap: FlexWrap::Wrap,
-        align_items: AlignItems::Center,
-        column_gap: Val::Px(10.0),
-        row_gap: Val::Px(8.0),
-        ..default()
-    })
-    .with_children(|row| {
-        let mute_lbl = if config.audio.muted {
-            i18n.t("settings-sound-off")
-        } else {
-            i18n.t("settings-sound-on")
-        };
-        spawn_pill_button(
-            row,
-            mute_lbl,
-            ModalAction::ToggleMute,
-            if config.audio.muted {
-                palette::DANGER_BTN
-            } else {
-                palette::ANSWER_BTN_BG
-            },
-            Color::WHITE,
-        );
+    body.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(10.0),
+            padding: UiRect::all(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(16.0)),
+            ..default()
+        },
+        BackgroundColor(palette::DRUM_BG),
+        BorderColor::all(palette::CARD_BORDER),
+    ))
+    .with_children(|audio_card| {
+        // Row 1: Master sound toggle
+        audio_card
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Text::new(i18n.t("settings-sound")),
+                    ui_font(16.0),
+                    TextColor(palette::INK_DARK),
+                ));
+                let mute_lbl = if config.audio.muted {
+                    i18n.t("settings-sound-off")
+                } else {
+                    i18n.t("settings-sound-on")
+                };
+                spawn_pill_button(
+                    row,
+                    mute_lbl,
+                    ModalAction::ToggleMute,
+                    if config.audio.muted {
+                        palette::DANGER_BTN
+                    } else {
+                        palette::ANSWER_BTN_BG
+                    },
+                    Color::WHITE,
+                );
+            });
 
+        // Row 2: Music volume
         let music_pct = (config.audio.music_volume * 100.0).round() as i32;
-        row.spawn((
-            Text::new(format!("{}: {music_pct}%", i18n.t("settings-music-volume"))),
-            ui_font(15.0),
-            TextColor(palette::INK_DARK),
-        ));
-        spawn_pill_button(
-            row,
-            "−".to_string(),
-            ModalAction::AdjustMusic(-0.1),
-            palette::STEP_BTN_BG,
-            palette::INK_DARK,
-        );
-        spawn_pill_button(
-            row,
-            "+".to_string(),
-            ModalAction::AdjustMusic(0.1),
-            palette::STEP_BTN_BG,
-            palette::INK_DARK,
-        );
+        audio_card
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Text::new(format!("{}: {music_pct}%", i18n.t("settings-music-volume"))),
+                    ui_font(16.0),
+                    TextColor(palette::INK_DARK),
+                ));
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|btns| {
+                    spawn_pill_button(
+                        btns,
+                        "−".to_string(),
+                        ModalAction::AdjustMusic(-0.1),
+                        palette::STEP_BTN_BG,
+                        palette::INK_DARK,
+                    );
+                    spawn_pill_button(
+                        btns,
+                        "+".to_string(),
+                        ModalAction::AdjustMusic(0.1),
+                        palette::STEP_BTN_BG,
+                        palette::INK_DARK,
+                    );
+                });
+            });
 
+        // Row 3: Effects volume
         let sfx_pct = (config.audio.sfx_volume * 100.0).round() as i32;
-        row.spawn((
-            Text::new(format!("{}: {sfx_pct}%", i18n.t("settings-sfx-volume"))),
-            ui_font(15.0),
-            TextColor(palette::INK_DARK),
-        ));
-        spawn_pill_button(
-            row,
-            "−".to_string(),
-            ModalAction::AdjustSfx(-0.1),
-            palette::STEP_BTN_BG,
-            palette::INK_DARK,
-        );
-        spawn_pill_button(
-            row,
-            "+".to_string(),
-            ModalAction::AdjustSfx(0.1),
-            palette::STEP_BTN_BG,
-            palette::INK_DARK,
-        );
+        audio_card
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Text::new(format!("{}: {sfx_pct}%", i18n.t("settings-sfx-volume"))),
+                    ui_font(16.0),
+                    TextColor(palette::INK_DARK),
+                ));
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|btns| {
+                    spawn_pill_button(
+                        btns,
+                        "−".to_string(),
+                        ModalAction::AdjustSfx(-0.1),
+                        palette::STEP_BTN_BG,
+                        palette::INK_DARK,
+                    );
+                    spawn_pill_button(
+                        btns,
+                        "+".to_string(),
+                        ModalAction::AdjustSfx(0.1),
+                        palette::STEP_BTN_BG,
+                        palette::INK_DARK,
+                    );
+                });
+            });
     });
 }
 
 fn build_profiles_tab(
     body: &mut ChildSpawnerCommands,
     i18n: &number_core::LocalizationManager,
+    icons: &UiIcons,
     profiles: Option<&ProfileManagerResource>,
     modal: &SettingsModalState,
 ) {
@@ -548,7 +615,6 @@ fn build_profiles_tab(
 
         for profile in mgr.0.profiles() {
             let is_active = Some(profile.id) == active_id;
-            let (av_col, av_letter) = avatar_badge_style(&profile.avatar_id);
 
             body.spawn((
                 Node {
@@ -581,19 +647,14 @@ fn build_profiles_tab(
                 })
                 .with_children(|left| {
                     left.spawn((
+                        ImageNode::new(icons.avatar(&profile.avatar_id)),
                         Node {
-                            width: Val::Px(32.0),
-                            height: Val::Px(32.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border_radius: BorderRadius::all(Val::Px(16.0)),
+                            width: Val::Px(34.0),
+                            height: Val::Px(34.0),
+                            flex_shrink: 0.0,
                             ..default()
                         },
-                        BackgroundColor(av_col),
-                    ))
-                    .with_children(|a| {
-                        a.spawn((Text::new(av_letter), ui_font_bold(16.0), TextColor(Color::WHITE)));
-                    });
+                    ));
 
                     let lvl = i18n.t_int(
                         "hud-level",
@@ -795,7 +856,7 @@ fn build_progress_tab(
         let s = st.per_stage.get(&idx).copied().unwrap_or_default();
         let pct = (s.accuracy() * 100.0).round() as i32;
         let row_text = format!(
-            "{}. {}  —  ✓ {} / ✗ {} ({pct}%)",
+            "{}. {}  —  +{} / −{} ({pct}%)",
             idx + 1,
             i18n.t(&stage.i18n_key()),
             s.correct,
